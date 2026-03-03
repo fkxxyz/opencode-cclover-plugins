@@ -1,10 +1,21 @@
 import { Plugin, tool } from "@opencode-ai/plugin";
 import { readFile, writeFile } from "fs/promises";
 import { existsSync } from "fs";
+import { resolve } from "path";
 
+/**
+ * OpenCode Replace Tool Plugin
+ * 
+ * Provides a simple string-based replacement tool as an alternative to the
+ * complex LINE#ID-based edit tool. Requires files to be read before editing
+ * to ensure safety and context awareness.
+ */
 export const ReplaceToolPlugin: Plugin = async (ctx) => {
   // Track which files have been read in the current session
   const readFiles = new Set<string>();
+  
+  // File locks to prevent concurrent modifications
+  const fileLocks = new Map<string, Promise<void>>();
 
   return {
     // Register the replace tool
@@ -22,7 +33,7 @@ Usage:
         args: {
           file_path: tool.schema
             .string()
-           "The absolute path to the file to modify"),
+            .describe("The absolute path to the file to modify"),
           old_string: tool.schema.string().describe("The text to replace"),
           new_string: tool.schema
             .string()
@@ -39,25 +50,50 @@ Usage:
         async execute(args, context) {
           const { file_path, old_string, new_string, replace_all = false } =
             args;
+          
+          // Normalize file path
+          const normalizedPath = resolve(file_path);
 
-          // Validate inputs
-          if (old_string === new_string) {
-            return "Error: old_string and new_string must be different";
-          }
-
-          // Check if file exists
-          if (!existsSync(file_path)) {
-            return `Error: File not found: ${file_path}`;
-          }
-
-          // Check if file was read in this session
-          if (!readFiles.has(file_path)) {
-            return `Error: You must read the file using the Read tool before editing it. File: ${file_path}`;
-          }
+          // Acquire lock for this file
+          const acquireLock = async (): Promise<() => void> => {
+            // Wait for existing lock if any
+            while (fileLocks.has(normalizedPath)) {
+              await fileLocks.get(normalizedPath);
+            }
+            
+            // Create new lock
+            let releaseLock: () => void;
+            const lockPromise = new Promise<void>((resolve) => {
+              releaseLock = resolve;
+            });
+            fileLocks.set(normalizedPath, lockPromise);
+            
+            return () => {
+              fileLocks.delete(normalizedPath);
+              releaseLock!();
+            };
+          };
+          
+          const release = await acquireLock();
 
           try {
+            // Validate inputs
+            if (old_string === new_string) {
+              return "Error: old_string and new_string must be different";
+            }
+
+            // Check if file exists
+            if (!existsSync(normalizedPath)) {
+              return `Error: File not found: ${normalizedPath}`;
+            }
+
+            // Check if file was read in this session
+            if (!readFiles.has(normalizedPath)) {
+              return `Error: You must read the file using the Read tool before editing it. File: ${normalizedPath}`;
+            }
+
             // Read file content
-            const content = await readFile(file_path, "utf-8");
+            const content = await readFile(normalizedPath, "utf-8");
 
             // Check if old_string exists
             if (!content.includes(old_string)) {
@@ -74,32 +110,33 @@ Usage:
 
             // Perform replacement
             const newContent = replace_all
-              ? content.replaceAll(old_string, new_string)
+              ? content.split(old_string).join(new_string)
               : content.replace(old_string, new_string);
 
             // Write back to file
-            await writeFile(file_path, newContent, "utf-8");
+            await writeFile(normalizedPath, newContent, "utf-8");
 
             // Count replacements
             const replacementCount = replace_all
               ? content.split(old_string).length - 1
               : 1;
 
-            return `Successfully replaced ${replacementCount} occurrence(s) in ${file_path}`;
+            return `Successfully replaced ${replacementCount} occurrence(s) in ${normalizedPath}`;
           } catch (error) {
             return `Error: ${error instanceof Error ? error.message : String(error)}`;
+          } finally {
+            // Always release lock
+            release();
           }
         },
       }),
     },
 
-    // Track file reads via event hook
-    event: async ({ event }) => {
-      if (event.type === "tool.execute.after") {
-        const { tool: toolName, args } = event.properties as any;
-        if (toolName === "read" && args?.filePath) {
-          readFiles.add(args.filePath);
-        }
+    // Track file reads via tool.execute.after hook
+    "tool.execute.after": async (input, output) => {
+      if (input.tool === "read" && input.args?.filePath) {
+        // Normalize the path to match what replace tool uses
+        readFiles.add(resolve(input.args.filePath));
       }
     },
 
