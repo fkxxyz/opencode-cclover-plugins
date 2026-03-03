@@ -1,0 +1,115 @@
+import { Plugin, tool } from "@opencode-ai/plugin";
+import { readFile, writeFile } from "fs/promises";
+import { existsSync } from "fs";
+
+export const ReplaceToolPlugin: Plugin = async (ctx) => {
+  // Track which files have been read in the current session
+  const readFiles = new Set<string>();
+
+  return {
+    // Register the replace tool
+    tool: {
+      replace: tool({
+        description: `Performs exact string replacements in files.
+
+Usage:
+- You must use your Read tool at least once in the conversation before editing. This tool will error if you attempt an edit without reading the file.
+- When editing text from Read tool output, ensure you preserve the exact indentation (tabs/spaces) as it appears AFTER the line number prefix. The line number prefix format is: spaces + line number + tab. Everything after that tab is the actual file content to match. Never include any part of the line number prefix in the old_string or new_string.
+- ALWAYS prefer editing existing files in the codebase. NEVER write new files unless explicitly required.
+- Only use emojis if the user explicitly requests it. Avoid adding emojis to files unless asked.
+- The edit will FAIL if old_string is not unique in the file. Either provide a larger string with more surrounding context to make it unique or use replace_all to change every instance of old_string.
+- Use replace_all for replacing and renaming strings across the file. This parameter is useful if you want to rename a variable for instance.`,
+        args: {
+          file_path: tool.schema
+            .string()
+           "The absolute path to the file to modify"),
+          old_string: tool.schema.string().describe("The text to replace"),
+          new_string: tool.schema
+            .string()
+            .describe(
+              "The text to replace it with (must be different from old_string)"
+            ),
+          replace_all: tool.schema
+            .boolean()
+            .optional()
+            .describe(
+              "Replace all occurrences of old_string (default false)"
+            ),
+        },
+        async execute(args, context) {
+          const { file_path, old_string, new_string, replace_all = false } =
+            args;
+
+          // Validate inputs
+          if (old_string === new_string) {
+            return "Error: old_string and new_string must be different";
+          }
+
+          // Check if file exists
+          if (!existsSync(file_path)) {
+            return `Error: File not found: ${file_path}`;
+          }
+
+          // Check if file was read in this session
+          if (!readFiles.has(file_path)) {
+            return `Error: You must read the file using the Read tool before editing it. File: ${file_path}`;
+          }
+
+          try {
+            // Read file content
+            const content = await readFile(file_path, "utf-8");
+
+            // Check if old_string exists
+            if (!content.includes(old_string)) {
+              return `Error: old_string not found in file. Make sure you copied the exact text including whitespace and indentation.`;
+            }
+
+            // Check uniqueness if replace_all is false
+            if (!replace_all) {
+              const occurrences = content.split(old_string).length - 1;
+              if (occurrences > 1) {
+                return `Error: old_string appears ${occurrences} times in the file. Either provide a larger string with more surrounding context to make it unique, or use replace_all=true to replace all occurrences.`;
+              }
+            }
+
+            // Perform replacement
+            const newContent = replace_all
+              ? content.replaceAll(old_string, new_string)
+              : content.replace(old_string, new_string);
+
+            // Write back to file
+            await writeFile(file_path, newContent, "utf-8");
+
+            // Count replacements
+            const replacementCount = replace_all
+              ? content.split(old_string).length - 1
+              : 1;
+
+            return `Successfully replaced ${replacementCount} occurrence(s) in ${file_path}`;
+          } catch (error) {
+            return `Error: ${error instanceof Error ? error.message : String(error)}`;
+          }
+        },
+      }),
+    },
+
+    // Track file reads via event hook
+    event: async ({ event }) => {
+      if (event.type === "tool.execute.after") {
+        const { tool: toolName, args } = event.properties as any;
+        if (toolName === "read" && args?.filePath) {
+          readFiles.add(args.filePath);
+        }
+      }
+    },
+
+    // Modify edit tool description to mark it as deprecated
+    "tool.definition": async (input, output) => {
+      if (input.toolID === "edit") {
+        output.description = `⚠️ DEPRECATED: This tool is deprecated. Please use the 'replace' tool instead.
+
+${output.description}`;
+      }
+    },
+  };
+};

@@ -1,0 +1,21 @@
+{
+  "name": "opencode-replace-tool",
+  "version": "1.0.0",
+  "description": "OpenCode plugin that provides a replace tool for exact string replacements",
+  "type": "module",
+  "main": ".opencode/plugin/replace.ts",
+  "scripts": {
+    "test": "echo \"No tests yet\""
+  },
+  "keywords": [
+    "opencode",
+    "plugin",
+    "replace",
+    "edit"
+  ],
+  "author": "fkxxyz",
+  "license": "MIT",
+  "peerDependencies": {
+    "@opencode-ai/plugin": "*"
+  }
+}
