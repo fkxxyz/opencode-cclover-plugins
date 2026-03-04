@@ -1,6 +1,7 @@
 import { Plugin } from "@opencode-ai/plugin";
 import { readdir, readFile, stat } from "fs/promises";
 import { join } from "path";
+import { parse as parseYAML } from "yaml";
 
 interface Skill {
   name: string;
@@ -32,25 +33,16 @@ const parseYAMLFrontmatter = (content: string): string => {
   const frontmatterMatch = content.match(/^---\r?\n([\s\S]*?)\r?\n---/);
   if (!frontmatterMatch) return "No description";
 
-  const frontmatter = frontmatterMatch[1];
-
-  // Try to match single-line description (quoted or unquoted)
-  const singleLineMatch = frontmatter.match(/^description:\s*["']?([^"'\n|>]+?)["']?\s*$/m);
-  if (singleLineMatch) {
-    return singleLineMatch[1].trim();
-  }
-
-  // Try to match multi-line description with | (literal) or > (folded)
-  const multiLineMatch = frontmatter.match(/^description:\s*([|>])[-+]?\r?\n((?:[ \t]+.+(?:\r?\n|$))*)/m);
-  if (multiLineMatch) {
-    const style = multiLineMatch[1];
-    const lines = multiLineMatch[2]
-      .split(/\r?\n/)
-      .map(line => line.replace(/^[ \t]+/, ""))
-      .filter(line => line.length > 0);
+  try {
+    const frontmatter = frontmatterMatch[1];
+    const parsed = parseYAML(frontmatter);
     
-    // | preserves newlines, > folds them into spaces
-    return style === "|" ? lines.join("\n") : lines.join(" ");
+    if (parsed && typeof parsed === "object" && "description" in parsed) {
+      const desc = parsed.description;
+      return typeof desc === "string" ? desc : "No description";
+    }
+  } catch (err) {
+    // Failed to parse YAML, return default
   }
 
   return "No description";
