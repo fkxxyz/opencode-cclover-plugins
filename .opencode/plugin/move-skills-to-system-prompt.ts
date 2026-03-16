@@ -159,7 +159,18 @@ export const MoveSkillsToSystemPromptPlugin: Plugin = async (ctx) => {
     "tool.definition": async (input, output) => {
       // Simplify skill tool description only if it's too long (> 512 chars)
       if (input.toolID === "skill" && output.description.length > 512) {
-        output.description = "Load a skill by name. Available skills are listed in the system prompt. If the skill you need is not in the system prompt, use 'cclover_skill' tool instead.";
+        output.description = `Load a skill by name from the available_skills list in the system prompt.
+
+CRITICAL DECISION PROCESS:
+1. First, check the <available_items> section in system prompt
+2. Find the exact skill name (including any prefix like "cclover/")
+3. Use that EXACT name with this tool
+
+Example:
+- If you see "cclover/opencode" in the list → use skill(name="cclover/opencode")
+- If you see "brainstorming" in the list → use skill(name="brainstorming")
+
+ONLY use 'cclover_skill' tool if the skill you need is NOT listed in <available_items>.`;
       }
     },
 
@@ -174,7 +185,17 @@ You have access to the following skills via the 'skill' tool:
 
 ${skillListXML}
 
-To load a skill, call the 'skill' tool with the skill name.
+⚠️ SKILL LOADING INSTRUCTIONS:
+Before loading any skill, you MUST:
+1. Check the <available_items> list above first
+2. Use the EXACT name shown (including prefixes like "cclover/")
+3. Use the 'skill' tool with that exact name
+
+Example workflow:
+- User asks about OpenCode → Search list → Find "cclover/opencode" → Call skill(name="cclover/opencode")
+- User asks to brainstorm → Search list → Find "cclover/brainstorming" → Call skill(name="cclover/brainstorming")
+
+Only use 'cclover_skill' if the skill is NOT in the <available_items> list above.
 `;
         output.system.push(skillSection);
       }
