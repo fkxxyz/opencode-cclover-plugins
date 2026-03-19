@@ -1,6 +1,6 @@
 import { Plugin } from "@opencode-ai/plugin";
 
-export const SimplifyBashDescription: Plugin = async () => {
+export const SimplifyBashDescription: Plugin = async (ctx) => {
   return {
     "tool.definition": async (input, output) => {
       // Only modify the bash tool
@@ -9,7 +9,7 @@ export const SimplifyBashDescription: Plugin = async () => {
       // Create simplified description without Git-related content
       const simplifiedDescription = `Executes a given bash command in a persistent shell session with optional timeout, ensuring proper handling and security measures.
 
-All commands run in /run/media/fkxxyz/wsl/home/fkxxyz/pro/fkxxyz/opencode-cclover-plugins by default. Use the \`workdir\` parameter if you need to run a command in a different directory. AVOID using \`cd <directory> && <command>\` patterns - use \`workdir\` instead.
+All commands run in ${ctx.directory} by default. Use the \`workdir\` parameter if you need to run a command in a different directory. AVOID using \`cd <directory> && <command>\` patterns - use \`workdir\` instead.
 
 IMPORTANT: This tool is for terminal operations like git, npm, docker, etc. DO NOT use it for file operations (reading, writing, editing, searching, finding files) - use the specialized tools for this instead.
 
