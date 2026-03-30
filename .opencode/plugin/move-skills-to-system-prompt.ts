@@ -49,7 +49,11 @@ const parseYAMLFrontmatter = (content: string): string => {
 };
 
 /**
- * Scan a directory for SKILL.md files
+ * Scan a directory for SKILL.md files.
+ *
+ * Important: the exported skill name must match the runtime name accepted by the
+ * `skill` tool. The tool uses the leaf directory name (e.g. `brainstorming`), not
+ * a path-like namespace (e.g. `cclover/brainstorming`).
  */
 const scanDirectory = async (dir: string, parentName?: string): Promise<Skill[]> => {
   const skills: Skill[] = [];
@@ -65,7 +69,7 @@ const scanDirectory = async (dir: string, parentName?: string): Promise<Skill[]>
         if (!stats.isDirectory()) continue;
         
         const skillPath = join(entryPath, "SKILL.md");
-        const skillName = parentName ? `${parentName}/${entry.name}` : entry.name;
+        const skillName = entry.name;
         
         try {
           const content = await readFile(skillPath, "utf-8");
@@ -163,11 +167,11 @@ export const MoveSkillsToSystemPromptPlugin: Plugin = async (ctx) => {
 
 CRITICAL DECISION PROCESS:
 1. First, check the <available_items> section in system prompt
-2. Find the exact skill name (including any prefix like "cclover/")
+2. Find the exact skill name shown in that list
 3. Use that EXACT name with this tool
 
 Example:
-- If you see "cclover/opencode" in the list → use skill(name="cclover/opencode")
+- If you see "opencode" in the list → use skill(name="opencode")
 - If you see "brainstorming" in the list → use skill(name="brainstorming")
 
 ONLY use 'cclover_skill' tool if the skill you need is NOT listed in <available_items>.`;
@@ -188,12 +192,12 @@ ${skillListXML}
 ⚠️ SKILL LOADING INSTRUCTIONS:
 Before loading any skill, you MUST:
 1. Check the <available_items> list above first
-2. Use the EXACT name shown (including prefixes like "cclover/")
+2. Use the EXACT name shown in that list
 3. Use the 'skill' tool with that exact name
 
 Example workflow:
-- User asks about OpenCode → Search list → Find "cclover/opencode" → Call skill(name="cclover/opencode")
-- User asks to brainstorm → Search list → Find "cclover/brainstorming" → Call skill(name="cclover/brainstorming")
+- User asks about OpenCode → Search list → Find "opencode" → Call skill(name="opencode")
+- User asks to brainstorm → Search list → Find "brainstorming" → Call skill(name="brainstorming")
 
 Only use 'cclover_skill' if the skill is NOT in the <available_items> list above.
 `;
