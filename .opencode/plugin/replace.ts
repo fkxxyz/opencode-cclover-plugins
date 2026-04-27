@@ -25,6 +25,11 @@ export const ReplaceToolPlugin: Plugin = async (ctx) => {
 
 🚨 CRITICAL EFFICIENCY RULE: When making multiple replacements, you MUST call all replace tools in parallel within ONE message. DO NOT make sequential calls across multiple messages.
 
+Decision rule:
+- If there are 3+ independent exact-string edits, sequential replace calls are forbidden unless batching is impossible.
+- First read and identify the full replacement set, then batch all independent replace calls in one message.
+- If one candidate fails due to non-unique or unmatched old_string, re-read the relevant section and re-batch the remaining independent replacements. Do not fall back to exploratory one-by-one replace.
+
 Correct (parallel - all in one message):
 ✅ One message with multiple <invoke name="replace"> blocks - all execute simultaneously
 
